@@ -82,7 +82,7 @@ const catsOf=k=>ordered(k,[...new Set([...base[k],...list('cat').filter(([,v])=>
 const catOf=(k,v)=>catsOf(k).includes(v.cat)?v.cat:'أخرى';
 
 async function save(id,v){
-  if(!ready){note('لم تتحمل البيانات بعد، انتظر لحظة');return false}
+  if(!ready){note(window.firebase&&firebase.apps.length&&!firebase.auth().currentUser?'سجّل الدخول أولاً حتى تقدر تضيف':'لم تتحمل البيانات بعد، انتظر لحظة');return false}
   const old=items[id];
   if(v)items[id]=v;else delete items[id];
   try{
@@ -257,10 +257,20 @@ const shrink=async file=>{
   assets={upload:async f=>({id:await shrink(f)}),delete:async()=>{}};
   const sign=btn('الدخول بحساب Google',()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>note('تعذر الدخول: '+e.code)));
   byId('note').after(sign);
+  // دخول بالإيميل: بدون نافذة منبثقة
+  const email=$('input',{type:'email',placeholder:'الإيميل',autocomplete:'username',dir:'ltr'});
+  const pass=$('input',{type:'password',placeholder:'كلمة السر (6 أحرف على الأقل)',autocomplete:'current-password',dir:'ltr'});
+  const errors={'auth/invalid-credential':'الإيميل أو كلمة السر غير صحيحة','auth/email-already-in-use':'هذا الإيميل له حساب مسبقاً','auth/weak-password':'كلمة السر قصيرة','auth/invalid-email':'الإيميل غير صحيح','auth/missing-password':'اكتب كلمة السر','auth/operation-not-allowed':'فعّل Email/Password من Firebase أولاً'};
+  const run=fn=>fn().catch(e=>note(errors[e.code]||'تعذر الدخول: '+e.code));
+  const enter=()=>run(()=>auth.signInWithEmailAndPassword(email.value.trim(),pass.value));
+  pass.onkeydown=e=>{if(e.key==='Enter')enter()};
+  const box=$('div');
+  box.append(email,pass,btn('دخول',enter),btn('إنشاء حساب',()=>run(()=>auth.createUserWithEmailAndPassword(email.value.trim(),pass.value))));
+  sign.after(box);
   let stop;
   auth.onAuthStateChanged(u=>{
     stop?.();items={};col=null;ready=false;draw();
-    sign.hidden=!!u;
+    sign.hidden=box.hidden=!!u;pass.value='';
     if(!u)return note('سجّل الدخول لترى بياناتك');
     col=db.collection('users/'+u.uid+'/items');
     stop=col.onSnapshot(s=>{
